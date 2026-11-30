@@ -42,7 +42,7 @@ export const WF = (() => {
   // returns distance PAST the nearest city's own suburb edge, and
   // BELT_PAST is the old belt margin (CITY_R + 3300 − 2360 = 1685 m
   // past the edge: the belt's 940 + the 745 m city breathing room)
-  const BELT_PAST = 1685;
+  const BELT_PAST = 1120;
   const MOB = matchMedia('(pointer:coarse)').matches;
   const MOBF = MOB ? .55 : 1;
   const BASE_R = MOB ? 750 : 1050;      // matches WORLD.CHUNK_R at street level

@@ -29,7 +29,7 @@ export const OSM = (() => {
     secondary: [2, 13], tertiary: [2, 11.5],
     residential: [1, 9.5], unclassified: [1, 9], living_street: [1, 8.5], pedestrian: [1, 11],
   };
-  const HALF = 720;            // import half-extent in meters (~1.4km square)
+  const HALF = 1400;            // import half-extent in meters (~1.4km square)
 
   const proj = (lat, lon, clat, clon) => [
     (lon - clon) * M_LONFN(clat),
@@ -81,7 +81,7 @@ out geom;`;
       const stagT = setTimeout(() => {
         for (let i = 1; i < ENDPOINTS.length; i++) { fired++; attempt(ENDPOINTS[i]); }
       }, 1800);
-      const capT = setTimeout(() => finish(null), 13000);   // v2.21: dense downtowns need the time
+      const capT = setTimeout(() => finish(null), 17000);   // v2.106: larger real-map neighborhoods need a little more time
     });
   }
 
@@ -154,7 +154,7 @@ out geom;`;
       const raw = localStorage.getItem(cacheKey(id));
       if (!raw) return null;
       const d = JSON.parse(raw);
-      if (d.fmt !== 4) return null;   // v2.65: DNA heights — re-import once
+      if (d.fmt !== 5) return null;   // v2.65: DNA heights — re-import once
       return d;
     } catch (e) { return null; }
   }

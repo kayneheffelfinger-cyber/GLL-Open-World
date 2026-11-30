@@ -959,7 +959,7 @@ export const CITY = (() => {
       // the existing srnd sequence is untouched.
       if (h >= 26) {
         const dr = _mulberry(hashStr('g' + b.bkey))();
-        if (dr < Math.max(.3, Math.min(.92, .62 + dna.glass))) tint = tint.clone().lerp(colOf(h >= 60 ? 0x23272d : 0x30353c), h >= 60 ? .74 : .6);
+        if (dr < Math.max(.2, Math.min(.72, .42 + dna.glass * .38))) tint = tint.clone().lerp(colOf(h >= 60 ? 0x303941 : 0x3b4650), h >= 60 ? .48 : .36);
       }
       // v2.88 PAINTED WALLS: a share of low- and mid-rise homes and mixed-use blocks get ONE solid paint color and
       // plain punched windows. Its own hash rolls, so every other roll for the building is unchanged.
@@ -2859,7 +2859,7 @@ export const CITY = (() => {
     // empty until the suburb streets began. They now take house lots too —
     // only where the frontage is genuinely free (no building within ~18 m)
     // and only beyond APRON_R, so towers never get houses squeezed between.
-    const APRON_R = 230;
+    const APRON_R = 520;
     const apronRoads = roads.filter(r => !r.sub && !r.link && r.cls < 3 && r.pts.length > 1);
     const lotRoads = ordered.concat(apronRoads);
     for (const rd of lotRoads) {
@@ -3441,7 +3441,7 @@ export const CITY = (() => {
     cityAnchor = { x: ax, z: az };
     AX = ax; AZ = az;   // v2.27: every emitted vertex is city-local from here on
     cityRec = { ...cityData, ...cityMeta };
-    SUB_R0 = cityData.source === 'osm' ? 585 : 865;   // v2.74: real OSM data spans ±360 m (≤510 m corner), so the neighborhoods start right at its edge
+    SUB_R0 = cityData.source === 'osm' ? 710 : 865;   // v2.106: real OSM core now reaches a ragged ~550–690 m; neighborhoods begin just outside it
     group = new THREE.Group();
     propGroup = new THREE.Group(); treeGroup = new THREE.Group(); group.add(propGroup, treeGroup);   // v2.97
     const shift = pts => pts.map(p => [p[0] + ax, p[1] + az]);
@@ -3453,10 +3453,10 @@ export const CITY = (() => {
     // curved connectors.
     const coreMeta = cityMeta;
     const inCore = (x, z) => { const dx = x - ax, dz = z - az; return Math.hypot(dx, dz) <= coreR(coreMeta, Math.atan2(dz, dx)) * coreK; };
-    const coreK = cityData.source === 'osm' ? 1 : 1.5;   // generated fallback cities span ±662 m
+    const coreK = 1;   // both expanded OSM and procedural fallback cores use the same meter-scale footprint
     // v2.76: suburb streets begin 28 m outside the trimmed downtown edge
     SUB_INNER = a => coreR(coreMeta, a) * coreK + 28;
-    SUB_IN0 = 340 * coreK + 28; SUB_BRIDGE = 90 * coreK + 70;
+    SUB_IN0 = 550 * coreK + 28; SUB_BRIDGE = 145 * coreK + 70;
     const trimCore = !cityData.pasture;
     if (trimCore) {
       const cut = [];

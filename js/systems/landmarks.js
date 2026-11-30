@@ -7,7 +7,7 @@
 // Burj Khalifa, Taipei 101, Hagia Sophia, the Sky Towers, the Spire of
 // Dublin... — built from a handful of primitives at true height.
 //
-// Only landmarks inside the imported map square (catalog center ±350 m,
+// Only landmarks inside the expanded imported map square (catalog center ±700 m,
 // see PLATE_HALF) are placed: a landmark that lies farther out simply
 // isn't part of that city's map (Eiffel Tower, Colosseum, CN Tower...),
 // and nothing is faked closer. The table lists more than it places on
@@ -36,7 +36,7 @@ const mLon = lat => 111320 * Math.cos(lat * Math.PI / 180);
 // A landmark outside it would stand alone in the suburb ring, so it is not
 // placed. Entries outside the box stay listed: they switch on by themselves
 // if the import ever grows (PLATE_HALF is the one number to change).
-const PLATE_HALF = 350;
+const PLATE_HALF = 660;
 
 // ---- part builders ------------------------------------------------------
 const B = (x, z, w, d, y, h, c) => ({ k: 'box', x, z, w, d, y, h, c });             // box w×d, base y, height h

@@ -68,14 +68,14 @@ export function outlineR(meta, a, r0) {
   return Math.max((r0 || SUB_R0) + 260, dna.subR1 * (1 - o.depth * (1 - n)));
 }
 
-// radius (m) at which the imported real-world data (a ±360 m SQUARE, 509 m
-// at the corners) is trimmed: a ragged 340-430 m blob, so the downtown ends
+// radius (m) at which the expanded real-world data (a ±700 m SQUARE) is
+// trimmed: a ragged 550-690 m footprint, so downtown grows into its real streets
 // in an organic edge instead of the four straight sides of the import box
 export function coreR(meta, a) {
   const o = outlineOf(meta);
   const h = o.w[0] * Math.sin(2 * a + o.p[1]) + o.w[1] * Math.sin(3 * a + o.p[2]) + o.w[2] * Math.sin(5 * a + o.p[3]) + o.w[3] * Math.sin(7 * a + o.p[0]);
   const n = .5 + .5 * h / (o.w[0] + o.w[1] + o.w[2] + o.w[3]);
-  return 340 + 90 * n;
+  return 550 + 140 * n;
 }
 
 // ---- helpers -----------------------------------------------------------

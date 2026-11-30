@@ -39,7 +39,7 @@ export const REGIONS = {
   },
   // stucco, glass and sun: the sprawl cities of the west and south
   nawest: {
-    layout: 'winding',   // v2.73 suburb street pattern (js/suburbs.js)
+    layout: 'lattice',   // v2.106: bent local grid instead of radial collector spokes
     warm: [0xf2e6d0, 0xe8d8b8, 0xe6c9a8, 0xd9b8a3, 0xf0e0c8, 0xd8b878, 0xc4907f],
     cool: [0x7f8fa0, 0x8496a8, 0xa8b4c2, 0x5c6b7a, 0xb5bdc2, 0xe1e3e6],
     shingles: [0x9c4a3c, 0x7a4638, 0x6b4a33, 0x46505c],
