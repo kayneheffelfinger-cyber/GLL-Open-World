@@ -51,6 +51,7 @@ import { GUIDE } from './systems/guide.js';   // v2.102 BUSINESS ACADEMY: the gu
 import { GFX } from './systems/graphics.js';   // v2.66 PICTURE: the graphics settings behind the Help tab's GRAPHICS button
 import { TRAFFIC } from './systems/traffic.js';   // v2.68 RUSH HOUR: ambient cars on the real road net — wraps ACTORS.spawnCitizens/reset/updateCitizens, so nothing earlier here needs to change
 import './systems/landmarks.js';   // v2.69 REGIONAL CHARACTER: real landmarks at their true spots — wraps CITY.build (drops the plain OSM block under each, adds the landmark meshes), so nothing earlier here needs to change
+import './systems/cityvisuals.js';   // v2.105 CITY RENEWAL: Capital Rift-inspired storefronts, balconies and facade detail
 import './systems/sky.js';   // v2.95 SKY: drifting clouds + a sun glow on the sky dome — wraps WORLD.update, render/main.js is untouched; the horizon row stays the water blue (no fog)
 import './systems/proplod.js';   // v2.97 PROP LOD: small props and trees hide from a high camera (hysteresis) — wraps WORLD.update; city.js parents them to CITY.propGroup / CITY.treeGroup
 import './systems/helpbook.js';   // v2.101 HELP BOOK: the sections + search behind HELP (night.js openHelp calls window.HELP.open); reads every number live from each system's rules
@@ -76,4 +77,4 @@ try { GFX.apply(); } catch (e) { console.error('[gfx]', e); }   // v2.66 PICTURE
 try { NIGHT.settle(); } catch (e) { console.error('[night]', e); }   // v2.55 NIGHT SHIFT: settle the offline gap — invoked here, at the END of the module, so ECO/MINE/WORKS are all up (the boot screen blocks until the ready log, so no click can beat it)
 import('./systems/riftparcels.js').catch(e => console.warn('[riftparcels] not loaded', e));   // v2.103 RIFT PARCELS: gold frame + YOURS tag on owned sidewalk spots — a dynamic import, so a fault in that file can never stop the game booting
 import('./systems/atmosphere.js').catch(e => console.warn('[atmosphere] not loaded', e));   // v2.104 ATMOSPHERE: warm horizon haze + warmer light; isolated so failures cannot stop booting
-console.log('%cOPEN WORLD v2.102 — BUSINESS ACADEMY', 'color:#38BDF8;font-weight:700', 'ready.');
+console.log('%cOPEN WORLD v2.105 — CITY RENEWAL', 'color:#38BDF8;font-weight:700', 'ready.');

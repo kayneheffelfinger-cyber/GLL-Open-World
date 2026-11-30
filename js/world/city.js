@@ -128,94 +128,58 @@ export const CITY = (() => {
   // the same: 0 classic grid · 1 glass curtain wall · 2 punched openings
   // (residential) · 3 pre-war vertical bays.
   function windowTexture(variant) {
-    const N = 16, S = 48, PX = N * S;
+    const N = 16, S = 56, PX = N * S;
     const cv = document.createElement('canvas'); cv.width = PX; cv.height = PX;
     const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#f4f2ef'; ctx.fillRect(0, 0, PX, PX);   // near-white wall (tinted per building)
-    const glassFor = (r, darkA, darkB) =>
-      r < .10 ? '#ffedbe' : r < .16 ? '#ffe3a6' : r < .28 ? darkA : darkB;
-    // large-scale architecture baked into the tile: vertical expansion
-    // joints every 4th column + a darker mechanical belt floor every 5th
-    // row — breaks the "one repeating swatch" read on big facades
-    const joint = (x, y) => { if (x % 4 === 3) { ctx.fillStyle = 'rgba(40,42,46,.35)'; ctx.fillRect(x * S + S - 3, y * S, 3, S); } };
-    const belt = (x, y) => { if (y % 5 === 4) { ctx.fillStyle = 'rgba(40,42,46,.22)'; ctx.fillRect(x * S, y * S + S - 7, S, 7); } };
+    const glass = (x, y, w, h, seed) => {
+      const warm = seed < .09 ? '#f3dfa9' : seed < .15 ? '#ead5a6' : null;
+      ctx.fillStyle = 'rgba(18,24,31,.38)'; ctx.fillRect(x - 3, y - 3, w + 6, h + 7);
+      ctx.fillStyle = '#e1d8ca'; ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+      const g = ctx.createLinearGradient(x, y, x + w, y + h);
+      g.addColorStop(0, warm || '#7896a8'); g.addColorStop(.48, warm || ((seed * 7 % 1) < .5 ? '#415d73' : '#293b4b')); g.addColorStop(1, '#1c2a38');
+      ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = 'rgba(255,255,255,.23)'; ctx.fillRect(x + 2, y + 2, Math.max(2, w * .22), Math.max(2, h * .08));
+      ctx.fillStyle = 'rgba(13,19,27,.33)'; ctx.fillRect(x + w * .56, y, 2, h);
+    };
+    const bases = ['#b9a99a','#344653','#d3c9b7','#c9c5bb','#4b5c68','#897b6e','#d8c8ad'];
+    ctx.fillStyle = '#f4f1e9'; ctx.fillRect(0, 0, PX, PX);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const r = _ihash(x, y, 91 + variant * 17);
-      const wx = x * S, wy = y * S;
-      if (variant !== 6) { joint(x, y); belt(x, y); }   // v2.88: painted walls stay plain
-      if (variant === 1) {                                  // glass curtain wall
-        ctx.fillStyle = 'rgba(58,62,68,.30)'; ctx.fillRect(wx, wy, S, 3);              // spandrel line
-        ctx.fillStyle = glassFor(r, '#58687a', (r * 7 % 1) < .5 ? '#46566a' : '#4d5d71');
-        ctx.fillRect(wx + 2, wy + 3, S - 4, S - 6);
-        ctx.fillStyle = 'rgba(200,225,255,.26)'; ctx.fillRect(wx + 2, wy + 3, S - 4, 8); // sky reflection
-        ctx.fillStyle = 'rgba(244,242,239,.9)'; ctx.fillRect(wx + S / 2 - 1, wy + 3, 2, S - 6); // mullion
-        ctx.fillStyle = 'rgba(244,242,239,.55)';
-        ctx.fillRect(wx, wy + 3, 2, S - 6); ctx.fillRect(wx + S - 2, wy + 3, 2, S - 6);
-      } else if (variant === 2) {                           // punched openings (residential)
-        ctx.fillStyle = 'rgba(70,70,74,.14)'; ctx.fillRect(wx, wy, S, 2);
-        const pw = 21, ph = 22, ox = (S - pw) / 2, oy = 10;
-        ctx.fillStyle = glassFor(r, '#56637a', '#475468');
-        ctx.fillRect(wx + ox, wy + oy, pw, ph);
-        ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(wx + ox, wy + oy, pw, 2);
-        ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fillRect(wx + ox - 1, wy + oy + ph, pw + 2, 2);
-      } else if (variant === 3) {                           // pre-war vertical bays
-        ctx.fillStyle = 'rgba(0,0,0,.10)';
-        ctx.fillRect(wx, wy, 3, S); ctx.fillRect(wx + S - 3, wy, 3, S);   // pilaster shade
-        ctx.fillStyle = 'rgba(255,255,255,.28)';
-        ctx.fillRect(wx + 3, wy, 2, S); ctx.fillRect(wx + S - 5, wy, 2, S); // pilaster edges
-        const bw = 20, bh = S - 18, ox = (S - bw) / 2, oy = 9;
-        ctx.fillStyle = glassFor(r, '#56637a', '#4a576b');
-        ctx.fillRect(wx + ox, wy + oy, bw, bh);
-        ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(wx + ox, wy + oy, bw, 2);
-        ctx.fillStyle = 'rgba(70,70,74,.2)'; ctx.fillRect(wx, wy, S, 2);
-      } else if (variant === 4) {                           // v2.86 ribbon windows: a continuous glass band per floor over a solid spandrel
-        ctx.fillStyle = 'rgba(70,70,74,.20)'; ctx.fillRect(wx, wy, S, 14);                 // spandrel
-        ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(wx, wy + 14, S, 2);          // sill light
-        ctx.fillStyle = glassFor(r, '#56637a', '#46526a'); ctx.fillRect(wx, wy + 16, S, S - 22);
-        ctx.fillStyle = 'rgba(200,225,255,.22)'; ctx.fillRect(wx, wy + 16, S, 5);          // sky band
-        ctx.fillStyle = 'rgba(244,242,239,.55)'; ctx.fillRect(wx + S - 2, wy + 16, 2, S - 22);   // thin mullion
-      } else if (variant === 5) {                           // v2.86 loft windows: big steel-framed 2x2 panes in a heavy surround
-        const gx = wx + 7, gy = wy + 7, gw = S - 14, gh = S - 14;
-        ctx.fillStyle = 'rgba(40,42,46,.30)'; ctx.fillRect(gx - 3, gy - 3, gw + 6, gh + 6);   // dark surround
-        ctx.fillStyle = glassFor(r, '#56637a', '#475468'); ctx.fillRect(gx, gy, gw, gh);
-        ctx.fillStyle = 'rgba(244,242,239,.78)';
-        ctx.fillRect(gx + gw / 2 - 1, gy, 2, gh); ctx.fillRect(gx, gy + gh / 2 - 1, gw, 2);   // cross frame
-        ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(gx, gy, gw, 3);
-        ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(gx - 4, gy + gh + 3, gw + 8, 3);  // stone sill
-      } else if (variant === 6) {                           // v2.88 PAINTED WALL: one flat wall tone, small dark punched openings with a lighter frame and sill
-        ctx.fillStyle = '#e8e5e0'; ctx.fillRect(wx, wy, S, S);                              // flat tone; the building's solid paint color multiplies it
-        const pw = 17, ph = 23, ox = Math.floor((S - pw) / 2), oy = 11;
-        ctx.fillStyle = '#fdfcf9'; ctx.fillRect(wx + ox - 3, wy + oy - 3, pw + 6, ph + 6);  // lighter frame (reads against the paint at every zoom)
-        ctx.fillStyle = r < .07 ? '#ffe7a8' : (r * 9 % 1) < .5 ? '#2a323d' : '#313a47';     // a few windows lit, most dark
-        ctx.fillRect(wx + ox, wy + oy, pw, ph);
-        ctx.fillStyle = 'rgba(0,0,0,.38)'; ctx.fillRect(wx + ox, wy + oy, pw, 3); ctx.fillRect(wx + ox, wy + oy, 2, ph);   // inset: shadow under the lintel and down one reveal
-        ctx.fillStyle = '#fdfcf9'; ctx.fillRect(wx + ox - 4, wy + oy + ph + 2, pw + 8, 3);  // sill
-        ctx.fillStyle = 'rgba(0,0,0,.14)'; ctx.fillRect(wx + ox - 4, wy + oy + ph + 5, pw + 8, 2);
-      } else {                                              // 0 classic grid
-        const gx = x * S + 12, gy = y * S + 10, gw = S - 21, gh = S - 18;
-        ctx.fillStyle = 'rgba(70,70,74,.18)'; ctx.fillRect(wx, wy, S, 2);
-        if (r < .13) ctx.fillStyle = '#ffedbe';                 // lit windows (two warmths)
-        else if (r < .21) ctx.fillStyle = '#ffe3a6';
-        else if (r < .30) ctx.fillStyle = '#566377';
-        else if (r > .955) ctx.fillStyle = '#262b31';           // blinds drawn
-        else ctx.fillStyle = (r * 7 % 1) < .5 ? '#46526a' : '#4b5870';
-        ctx.fillRect(gx, gy, gw, gh);
-        ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(gx, gy, gw, 2);       // glass sheen
-        ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(gx - 1, gy + gh, gw + 2, 3); // sill
+      const r = _ihash(x, y, 281 + variant * 31), X = x * S, Y = y * S;
+      ctx.fillStyle = bases[variant] || bases[3]; ctx.fillRect(X, Y, S, S);
+      if (variant === 0) {
+        ctx.fillStyle = 'rgba(57,45,39,.12)'; for (let k=0;k<6;k++) ctx.fillRect(X,Y+k*9,S,1);
+        glass(X+14,Y+9,27,34,r); ctx.fillStyle='#e1d5c5'; ctx.fillRect(X+10,Y+44,36,4);
+        ctx.fillStyle='rgba(61,48,39,.22)'; ctx.fillRect(X+8,Y+5,40,3);
+      } else if (variant === 1) {
+        ctx.fillStyle='#243541'; ctx.fillRect(X,Y,S,S);
+        const g=ctx.createLinearGradient(X,Y,X+S,Y+S); g.addColorStop(0,'#7594a8'); g.addColorStop(.4,r<.1?'#ecd9ad':'#45677d'); g.addColorStop(1,'#1d2c3a');
+        ctx.fillStyle=g; ctx.fillRect(X+3,Y+3,S-6,S-7); ctx.fillStyle='rgba(255,255,255,.24)'; ctx.fillRect(X+4,Y+4,S-8,5);
+        ctx.fillStyle='#aabac1'; ctx.fillRect(X+S/2-1,Y+2,2,S-4); ctx.fillStyle='rgba(14,24,34,.5)'; ctx.fillRect(X,Y+S-8,S,8);
+      } else if (variant === 2) {
+        glass(X+5,Y+13,19,27,r); glass(X+32,Y+13,19,27,(r*7)%1); ctx.fillStyle='#e5ded1'; ctx.fillRect(X+3,Y+42,50,4);
+      } else if (variant === 3) {
+        ctx.fillStyle='rgba(52,48,43,.18)'; ctx.fillRect(X+4,Y,3,S); ctx.fillStyle='rgba(255,255,255,.34)'; ctx.fillRect(X+7,Y,2,S);
+        glass(X+17,Y+5,22,45,r); ctx.fillStyle='#d8d0c2'; ctx.fillRect(X+14,Y+51,28,3);
+      } else if (variant === 4) {
+        ctx.fillStyle='#4b5c68'; ctx.fillRect(X,Y+8,S,35);
+        const g=ctx.createLinearGradient(X,Y+8,X+S,Y+43); g.addColorStop(0,'#7995a8'); g.addColorStop(.5,r<.08?'#f0d9a7':'#405e72'); g.addColorStop(1,'#263a4b');
+        ctx.fillStyle=g; ctx.fillRect(X+2,Y+11,S-4,28); ctx.fillStyle='rgba(255,255,255,.28)'; ctx.fillRect(X+3,Y+12,S-6,4);
+        ctx.fillStyle='rgba(17,24,31,.4)'; ctx.fillRect(X,Y+43,S,5);
+      } else if (variant === 5) {
+        ctx.fillStyle='rgba(255,255,255,.16)'; for (let k=0;k<7;k++) ctx.fillRect(X,Y+k*8,S,1);
+        ctx.fillStyle='#303b45'; ctx.fillRect(X+5,Y+6,S-10,S-12); ctx.fillStyle='#708b9d'; ctx.fillRect(X+9,Y+10,S-18,S-20);
+        ctx.fillStyle='#c9c2b7'; ctx.fillRect(X+S/2-2,Y+7,4,S-14); ctx.fillRect(X+7,Y+S/2-2,S-14,4);
+      } else {
+        ctx.fillStyle='#f2eadb'; ctx.fillRect(X+10,Y+7,36,42); ctx.fillStyle='#d6c8b5'; ctx.fillRect(X+13,Y+10,30,36);
+        glass(X+17,Y+13,22,27,r); ctx.fillStyle='#f6eee0'; ctx.fillRect(X+8,Y+45,40,4);
       }
+      if (variant !== 1 && variant !== 4) { ctx.fillStyle='rgba(35,38,40,.09)'; ctx.fillRect(X,Y+S-2,S,2); ctx.fillStyle='rgba(255,255,255,.2)'; ctx.fillRect(X,Y,S,1); }
     }
-    const tex = new THREE.CanvasTexture(cv);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
-    // the facade UVs advance 1.0 per WIN (3.2 m) but this tile holds N cells —
-    // without this one tile covered 16 windows per 3.2 m (0.2 m "windows" =
-    // speckle). 1/N makes each painted cell exactly one real window bay.
-    tex.repeat.set(1 / N, 1 / N);
-    return tex;
+    const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.repeat.set(1/N,1/N); return tex;
   }
 
-  // dark asphalt with speckle, repair patches and tire-wear streaks
+    // dark asphalt with speckle, repair patches and tire-wear streaks
   function asphaltTexture() {
     const PX = 256;
     const cv = document.createElement('canvas'); cv.width = PX; cv.height = PX;
