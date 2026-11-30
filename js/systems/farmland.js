@@ -71,8 +71,9 @@ export const FARM = (() => {
   const BASE_R = MOB ? 800 : 1200;      // quilted radius at street level
   const MAX_R = MOB ? 1700 : 3000;      // breathing room with altitude
   const DISPOSE_R = MAX_R + 450;        // fixed hysteresis, like the forest
-  const SUB_R = 1400;                   // v2.107: buyable countryside belt begins about 1.4 km beyond each suburb edge
-  const LAT_B = 260, LAT_J = 70;        // jittered parcel lattice (cells 120–400 m)
+  const SUB_R = 180;                    // v2.108: first buyable parcels begin 180 m beyond the outer suburb edge
+  const FRINGE_R = 1700;                 // smaller development lots continue through the urban-to-country transition
+  const LAT_B = 260, LAT_J = 70;        // shared parcel lattice; urban fringe gets finer subdivisions
   const Y_F = .028, Y_S = .0295, Y_H = .032;   // field / stripe / hedge heights
   const RO_QUILT = 1.8;                 // flat-ground ladder: above the plate (1.6), under the skyline (2)
   const CAP = 150;                      // land holdings cap
@@ -88,6 +89,8 @@ export const FARM = (() => {
     0x6f8c3c, 0xa3b266, 0x557f3a, 0x8ab054].map(wcol);
   const RARE = [0xb3a45e, 0xb9c47e].map(wcol);        // harvested / pale straw
   const HEDGE = wcol(0x304a2c), GOLD = wcol(0xf5cc74);
+  const FRINGE_PAL = [0x83996b, 0x91a477, 0xb0aa83, 0x7f927b, 0x9aa18a, 0x6f896b].map(wcol);
+  const FRINGE_NAMES = ['Cedar Heights', 'Maple Grove', 'Birch Terrace', 'Parkview', 'Riverside', 'Oak Crossing', 'Meadow Park', 'Westfield'];
   const POST = wcol(0x6e5138), BOARD = wcol(0xf4ead0), INK = wcol(0x4a3a28);
   const FN = ['Wheat', 'Barley', 'Clover', 'Meadow', 'Orchard', 'Corn', 'Rye', 'Oat',
     'Hay', 'Bean', 'Pea', 'Flax', 'Alder', 'Birch', 'Cedar', 'Maple', 'Willow', 'Hazel'];
@@ -141,10 +144,15 @@ export const FARM = (() => {
     if (arr) return arr;
     const rnd = _mulberry(hashStr('fc' + k + '_' + m));
     const x0 = lineX(k), x1 = lineX(k + 1), z0 = lineZ(m), z1 = lineZ(m + 1);
+    const cellCx = (x0 + x1) / 2, cellCz = (z0 + z1) / 2;
+    const fringeCell = nearCity(cellCx, cellCz) < FRINGE_R;
+    const maxDepth = fringeCell ? 4 : 3;
+    const minSide = fringeCell ? 42 : 70;
+    const splitBefore = fringeCell ? 112 : 170;
     const rects = [];
     (function split(rx0, rz0, rx1, rz1, depth) {
       const w = rx1 - rx0, d = rz1 - rz0, mn = Math.min(w, d);
-      if (depth >= 3 || mn < 70 || (mn < 170 && rnd() < .62)) { rects.push([rx0, rz0, rx1, rz1]); return; }
+      if (depth >= maxDepth || mn < minSide || (mn < splitBefore && rnd() < (fringeCell ? .48 : .62))) { rects.push([rx0, rz0, rx1, rz1]); return; }
       const t = rnd() < .25 ? .16 + rnd() * .15 : .3 + rnd() * .4;
       if (w >= d) { const xm = rx0 + w * t; split(rx0, rz0, xm, rz1, depth + 1); split(xm, rz0, rx1, rz1, depth + 1); }
       else { const zm = rz0 + d * t; split(rx0, rz0, rx1, zm, depth + 1); split(rx0, zm, rx1, rz1, depth + 1); }
@@ -156,16 +164,20 @@ export const FARM = (() => {
       const w = rx1 - rx0, d = rz1 - rz0, ha = w * d / 1e4;
       const id = 'f' + k + '_' + m + '_' + i;
       const h = hashStr(id), h2 = hashStr(id + 'x');
-      const base = (h2 % 100) < 9 ? RARE[h % RARE.length] : PAL[h % PAL.length];
-      const jit = .94 + (h2 % 100) / 100 * .12;
       const nc = nearestCity(cx, cz);
+      const fringe = nearCity(cx, cz) < FRINGE_R;
+      const base = fringe ? FRINGE_PAL[h % FRINGE_PAL.length]
+        : (h2 % 100) < 9 ? RARE[h % RARE.length] : PAL[h % PAL.length];
+      const jit = .94 + (h2 % 100) / 100 * .12;
       const rate = Math.max(6, Math.round(12 + ha * 7.8 + (h % 5) * 3));   // v2.46 PREMIUM LAND: 3x the tenant rent (was 4+ha*2.6+h%5)
       arr.push({
         id, x0: rx0, z0: rz0, x1: rx1, z1: rz1, cx, cz, w, d, ha,
         color: [base[0] * jit, base[1] * jit, base[2] * jit],
-        striped: (h2 % 100) > 30 && Math.min(w, d) > 60,      // a third of the fields carry plough stripes
+        fringe,
+        striped: !fringe && (h2 % 100) > 30 && Math.min(w, d) > 60,      // farm rows stay outside the urban fringe
         ry: (h % 628) / 100,
-        name: FN[h % FN.length] + ' ' + FS[h2 % FS.length],
+        name: fringe ? FRINGE_NAMES[h % FRINGE_NAMES.length] + ' ' + ['Plot', 'Lot', 'Grounds', 'Homesite'][h2 % 4]
+          : FN[h % FN.length] + ' ' + FS[h2 % FS.length],
         rate,
         price: Math.max(750, Math.round(rate * 47 / 10) * 10),   // v2.46 PREMIUM LAND: ~10x the sticker, 47-day payback (was 14 days / $80 floor)
         near: nc && nc.d < 120000 ? nc.c.name : null,
@@ -180,9 +192,24 @@ export const FARM = (() => {
 
   function usable(p) {
     if (p.usable !== null) return p.usable;
-    let ok = nearCity(p.cx, p.cz) >= SUB_R;                   // never in a city or its suburbs
-    if (ok && LANDGEO.ready) {                                // dry land only — centre + all four corners
-      if (isW(p.cx, p.cz) || isW(p.x0, p.z0) || isW(p.x1, p.z0) || isW(p.x0, p.z1) || isW(p.x1, p.z1)) ok = false;
+    const edgePts = [[p.x0, p.z0], [p.x1, p.z0], [p.x1, p.z1], [p.x0, p.z1]];
+    let ok = nearCity(p.cx, p.cz) >= SUB_R && edgePts.every(q => nearCity(q[0], q[1]) >= SUB_R);
+    // Urban-fringe parcels must leave existing streets clear. The dense
+    // samples catch roads crossing a lot, not just a road under its centre.
+    if (ok && p.fringe) {
+      for (let ix = 0; ix <= 2 && ok; ix++) for (let iz = 0; iz <= 2 && ok; iz++) {
+        const x = p.x0 + (p.x1 - p.x0) * ix / 2, z = p.z0 + (p.z1 - p.z0) * iz / 2;
+        try { if (WORLD.nearRoad(x, z, 10)) ok = false; } catch (e) { }
+        try {
+          if (ok && CITY.group) {
+            const d = CITY.distToRoad(x, z);
+            if (d && d.rd && d.d < (d.rd.w || 8) / 2 + 2) ok = false;
+          }
+        } catch (e) { }
+      }
+    }
+    if (ok && LANDGEO.ready) {
+      if (isW(p.cx, p.cz) || edgePts.some(q => isW(q[0], q[1]))) ok = false;
       p.usable = ok;
     }
     return ok;
@@ -211,7 +238,7 @@ export const FARM = (() => {
     ctx.strokeStyle = '#e5bd6b'; ctx.lineWidth = 3; rr(3, 3, 250, 74, 13); ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '800 17px Arial, sans-serif'; ctx.fillStyle = '#e8d7ac';
-    ctx.fillText('LAND FOR SALE', 128, 25);
+    ctx.fillText(p.fringe ? 'DEVELOPMENT LOT' : 'LAND FOR SALE', 128, 25);
     ctx.font = '900 31px Arial, sans-serif'; ctx.fillStyle = '#63d69a';
     ctx.fillText(fmt$(p.price), 128, 55);
     const tex = new THREE.CanvasTexture(cv);
@@ -313,8 +340,10 @@ export const FARM = (() => {
         pushQuad(Q, lx0, lz0, lx0 + HW, lz1, Y_H, hc);
         pushQuad(Q, lx1 - HW, lz0, lx1, lz1, Y_H, hc);
         // a small FOR SALE signpost at the centre (street-level buy entry)
-        if (!own && p.ha >= .28 && priceLabelParcels.length < (MOB ? 6 : 12)) priceLabelParcels.push(p);
-        if (!own && p.ha >= .28) {
+        const minSignHa = p.fringe ? .08 : .28;
+        const labelLimit = p.fringe ? (MOB ? 5 : 10) : (MOB ? 3 : 6);
+        if (!own && p.ha >= minSignHa && priceLabelParcels.length < labelLimit) priceLabelParcels.push(p);
+        if (!own && p.ha >= minSignHa) {
           let onRoad = false;
           try { onRoad = WORLD.nearRoad(p.cx, p.cz, 8); } catch (e) { }
           if (!onRoad) {
@@ -387,18 +416,20 @@ export const FARM = (() => {
     if (A.find(a => a.id === par.id)) return { ok: false, why: 'taken' };
     if (A.length >= CAP) return { ok: false, why: 'cap' };
     if (!spend(par.price)) return { ok: false, why: 'funds', cost: par.price };
-    A.push({ id: par.id, name: par.name, ha: par.ha, price: par.price, rate: par.rate,
+    A.push({ id: par.id, name: par.name, ha: par.ha, price: par.price, rate: par.rate, fringe: !!par.fringe,
       x: par.cx, z: par.cz, near: par.near, nearKey: par.nearKey });
     try { saveGame(); } catch (e) { }
     rebuildAt(par.cx, par.cz);
     return { ok: true, cost: par.price };
   }
   function openBuy(par) {
-    openModal(par.name + ' \u2014 Farm Parcel', `
-      <p>A <b>${par.ha.toFixed(1)} ha</b> parcel of open farmland${par.near ? ' out past <b>' + par.near + '</b>' : ' in the open country'} — buy it and tenant farmers work the land, paying you <b>$${par.rate}/day</b>. Yours forever; sell it back any time for 60%.</p>
+    const type = par.fringe ? 'Development Plot' : 'Farm Parcel';
+    const place = par.fringe ? 'outer development area' : 'open farmland';
+    openModal(par.name + ' \u2014 ' + type, `
+      <p>A <b>${par.ha.toFixed(1)} ha</b> parcel in the ${place}${par.near ? ' near <b>' + par.near + '</b>' : ''}. Buy and hold this land; it earns <b>$${par.rate}/day</b> in land income. Yours forever; sell it back any time for 60%.</p>
       <div class="kv"><span class="k">SIZE</span><span class="v">${par.ha.toFixed(1)} ha \u00b7 ${Math.round(par.ha * 1e4).toLocaleString('en-US')} m\u00b2</span></div>
       <div class="kv"><span class="k">PRICE</span><span class="v g">${fmt$(par.price)}</span></div>
-      <div class="kv"><span class="k">FARM INCOME</span><span class="v g">+$${par.rate}/day</span></div>
+      <div class="kv"><span class="k">LAND INCOME</span><span class="v g">+$${par.rate}/day</span></div>
       <div class="kv"><span class="k">BALANCE</span><span class="v">${fmt$(STATE.money)}</span></div>
       <div style="display:flex;gap:8px;margin-top:16px">
         <button class="btn good" id="fa-go" style="flex:1">BUY ${par.name.toUpperCase()}</button>
@@ -413,20 +444,20 @@ export const FARM = (() => {
         return;
       }
       closeModal();
-      toast('Bought <b>' + par.name + '</b> for ' + fmt$(res.cost) + ' \u2014 the farmers move in and pay $' + par.rate + '/day.');
+      toast('Bought <b>' + par.name + '</b> for ' + fmt$(res.cost) + ' \u2014 land income +$' + par.rate + '/day.');
     };
     document.getElementById('fa-x').onclick = closeModal;
   }
   function openManage(a) {
     if (!a) return;
-    openModal(a.name + ' \u2014 Your Farmland', `
+    openModal(a.name + (a.fringe ? ' \u2014 Your Development Plot' : ' \u2014 Your Farmland'), `
       <div id="pl"><span class="l">Income</span><span class="v">+$${(a.rate / 90 * 60).toFixed(2)}/min</span></div>
-      <div class="kv"><span class="k">LOCATION</span><span class="v">${a.near ? 'Open country near ' + a.near : 'The open country'}</span></div>
+      <div class="kv"><span class="k">LOCATION</span><span class="v">${a.near ? (a.fringe ? 'Urban fringe near ' : 'Open country near ') + a.near : (a.fringe ? 'Outer development area' : 'The open country')}</span></div>
       <div class="kv"><span class="k">SIZE</span><span class="v">${a.ha.toFixed(1)} ha</span></div>
       <div class="kv"><span class="k">RENT</span><span class="v g">$${a.rate}.00 /day</span></div>
       <div class="kv"><span class="k">RESALE VALUE</span><span class="v">${fmt$(Math.round(a.price * SELL_BACK))}</span></div>
       ${(function () { try { return window.LORD ? LORD.tagLine(a.id, true) : ''; } catch (er) { return ''; } })()}   <!-- v2.47 LANDLORD -->
-      <button class="btn good" id="fm-rent" style="width:100%;margin-top:14px">RENT OUT THE FARM — SET YOUR PRICE</button>
+      <button class="btn good" id="fm-rent" style="width:100%;margin-top:14px">RENT OUT THE LAND — SET YOUR PRICE</button>
       <div style="display:flex;gap:8px;margin-top:16px">
         <button class="btn primary" id="fm-tp" style="flex:1">TELEPORT THERE</button>
         <button class="btn bad" id="fm-sell">SELL \u2014 ${fmt$(Math.round(a.price * SELL_BACK))}</button>
@@ -539,10 +570,10 @@ export const FARM = (() => {
     if (!par) { try { par = signNear(x, z, 3); } catch (e) { } }
     if (!par) return null;
     const own = (STATE.acres || []).find(a => a.id === par.id);
-    if (own) return { t: own.name + ' \u2014 your land', s: own.ha.toFixed(1) + ' ha \u00b7 ' + (own.near || 'open country'), p: '+$' + own.rate + '/day', a: '\u2713 OWNED', l: 'Click to manage' };
+    if (own) return { t: own.name + (own.fringe ? ' \u2014 your development plot' : ' \u2014 your land'), s: own.ha.toFixed(1) + ' ha · ' + (own.fringe ? 'urban fringe near ' : 'near ') + (own.near || 'open country'), p: '+$' + own.rate + '/day', a: '\u2713 OWNED', l: 'Click to manage' };
     // street level the ground click still walks — the tip teaches the way in
     const hint = shopping ? 'Click to buy' : 'Zoom out to buy \u00b7 or click its FOR SALE sign';
-    return { t: par.name, s: par.ha.toFixed(1) + ' ha \u00b7 ' + (par.near ? 'near ' + par.near : 'the open country'), p: fmt$(par.price), a: '\u2713 For sale', l: hint };
+    return { t: par.name + (par.fringe ? ' · Development Plot' : ''), s: par.ha.toFixed(1) + ' ha · ' + (par.fringe ? 'outer city fringe' : 'open country') + (par.near ? ' near ' + par.near : ''), p: fmt$(par.price), a: '\u2713 For sale', l: hint };
   }
 
   // ---- income (the office-suite / title-deed beat) ----------------------
@@ -629,7 +660,7 @@ export const FARM = (() => {
 
   return {
     tick, pick, tip, parcelAt, travelTo, openManage, empireInto, rebuildAt,
-    rules: { CAP, SELL_BACK, SHOP_DIST, SUB_R },   // v2.101 HELP BOOK
+    rules: { CAP, SELL_BACK, SHOP_DIST, SUB_R, FRINGE_R },   // v2.108 HELP BOOK
     list: () => (STATE.acres || []).slice(),
     count: () => (STATE.acres || []).length,
     buyAt(x, z) { const p = parcelAt(x, z); if (!p) return { ok: false, why: 'no parcel' }; return commit(p); },

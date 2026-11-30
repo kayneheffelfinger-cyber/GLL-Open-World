@@ -1985,8 +1985,8 @@ export const WORLD = (() => {
     // fabric just outside the scaled OSM footprint and keeps it inside
     // the inter-city junction-tail budget.
     try {
-      const innerR = 1000 * spread + 40;
-      const outerR = Math.min(10100, innerR + 2400);
+      const innerR = 620 * spread + 70;       // start just beyond the enlarged downtown silhouette
+      const outerR = Math.min(9200, innerR + 2200);
       if (outerR - innerR > 420) {
         const rawInner = a => coreR(meta, a) + 28;
         const rawOuter = a => outlineR(meta, a, 560);
@@ -2016,20 +2016,20 @@ export const WORLD = (() => {
           return false;
         };
         let homeCount = 0;
-        const maxHomes = isMob ? 340 : 920;
+        const maxHomes = isMob ? 420 : 1250;
         for (let ri = 0; ri < outerRoads.length && homeCount < maxHomes; ri++) {
           const rd = outerRoads[ri], rndHome = _mulberry(hashStr('skyhomes|' + c.key + '|' + ri));
-          let travelled = 0, next = 16 + rndHome() * 30;
+          let travelled = 0, next = 12 + rndHome() * 22;
           for (let si = 0; si < rd.pts.length - 1 && homeCount < maxHomes; si++) {
             const A = rd.pts[si], B = rd.pts[si + 1];
             const dx = B[0] - A[0], dz = B[1] - A[1], len = Math.hypot(dx, dz) || 1;
             const ux = dx / len, uz = dz / len, px = -uz, pz = ux;
             while (next < travelled + len && homeCount < maxHomes) {
               const d = next - travelled;
-              next += 44 + rndHome() * 38;
+              next += 30 + rndHome() * 28;
               for (const side of [1, -1]) {
                 if (homeCount >= maxHomes || rndHome() < .28) continue;
-                const w = 10 + rndHome() * 6, dep = 8 + rndHome() * 5;
+                const w = 8 + rndHome() * 6, dep = 7 + rndHome() * 5;
                 const off = (rd.w || 9) / 2 + 5 + dep / 2;
                 const hx = A[0] + ux * d + px * off * side;
                 const hz = A[1] + uz * d + pz * off * side;
@@ -2047,7 +2047,7 @@ export const WORLD = (() => {
                 const k = Math.floor(hx / CELL) + ',' + Math.floor(hz / CELL);
                 if (!homeGrid.has(k)) homeGrid.set(k, []);
                 homeGrid.get(k).push([hx, hz]);
-                const hv = 3.8 + rndHome() * 5.5;
+                const hv = 4.2 + rndHome() * 5.8;
                 buildings.push({
                   poly, h: hv, area: w * dep,
                   bkey: 'skyhome-' + c.key + '-' + ri + '-' + homeCount,
