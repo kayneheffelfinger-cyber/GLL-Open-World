@@ -71,22 +71,23 @@ export const FARM = (() => {
   const BASE_R = MOB ? 800 : 1200;      // quilted radius at street level
   const MAX_R = MOB ? 1700 : 3000;      // breathing room with altitude
   const DISPOSE_R = MAX_R + 450;        // fixed hysteresis, like the forest
-  const SUB_R = 2400;                   // quilt starts past the suburb ring (2360) — v2.65: nearCity is edge-relative now, so this reads as +40 m past the rim
+  const SUB_R = 1400;                   // v2.107: buyable countryside belt begins about 1.4 km beyond each suburb edge
   const LAT_B = 260, LAT_J = 70;        // jittered parcel lattice (cells 120–400 m)
   const Y_F = .028, Y_S = .0295, Y_H = .032;   // field / stripe / hedge heights
   const RO_QUILT = 1.8;                 // flat-ground ladder: above the plate (1.6), under the skyline (2)
   const CAP = 150;                      // land holdings cap
   const SELL_BACK = .6;
   const SHOP_DIST = 300;                // camDist ≥ this: the quilt is a land catalog
-  const SIGN_DIST = 900;                // signposts hide past this (sub-pixel specks)
-  const HW = 2.4;                       // hedge border width
+  const SIGN_DIST = 1400;               // street-level signs remain visible farther out
+  const PRICE_DIST = 8500;               // floating parcel prices work at aerial shopping zoom
+  const HW = 3.0;                       // thicker dark hedge borders make every parcel legible from above
 
   // satellite farm palette — greens of every shade, rare tans/straws
   const wcol = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
   const PAL = [0x5d8a41, 0x69913f, 0x74a04a, 0x7fae52, 0x8fb75a, 0x9cbf62,
     0x6f8c3c, 0xa3b266, 0x557f3a, 0x8ab054].map(wcol);
   const RARE = [0xb3a45e, 0xb9c47e].map(wcol);        // harvested / pale straw
-  const HEDGE = wcol(0x3f5c33), GOLD = wcol(0xf5cc74);
+  const HEDGE = wcol(0x304a2c), GOLD = wcol(0xf5cc74);
   const POST = wcol(0x6e5138), BOARD = wcol(0xf4ead0), INK = wcol(0x4a3a28);
   const FN = ['Wheat', 'Barley', 'Clover', 'Meadow', 'Orchard', 'Corn', 'Rye', 'Oat',
     'Hay', 'Bean', 'Pea', 'Flax', 'Alder', 'Birch', 'Cedar', 'Maple', 'Willow', 'Hazel'];
@@ -96,6 +97,7 @@ export const FARM = (() => {
   const cells = new Map();              // 'k,m' -> parcel recs (deterministic)
   let queue = [], lastUpd = 0, root = null;
   let signMeshes = [], lastSignVis = null;
+  let priceSprites = [], lastPriceVis = false;
   let acc = 0;                          // income accumulator (1 s beat, like rooms)
 
   // ---- helpers ---------------------------------------------------------
@@ -106,7 +108,7 @@ export const FARM = (() => {
   function nearCity(x, z) {
     let best = 1e9, bc = null;
     for (const c of CITIES) { const d = Math.hypot(x - c.wx, z - c.wz); if (d < best) { best = d; bc = c; } }
-    return bc ? best - cityDNA(bc).subR1 + (SUB_R - 2360) : best;
+    return bc ? best - cityDNA(bc).subR1 : best;
   }
   function nearestCity(x, z) {
     let best = null;
@@ -193,6 +195,37 @@ export const FARM = (() => {
     return null;
   }
 
+  // Floating FOR SALE price labels: aerial shopping markers that remain
+  // readable when the small street-level signposts become sub-pixel specks.
+  function makePriceSprite(p, xm, zm) {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 80;
+    const ctx = cv.getContext('2d');
+    const rr = (x, y, w, h, r) => {
+      ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + r, y + h); ctx.lineTo(x, y + h - r);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+    };
+    ctx.fillStyle = 'rgba(10,22,31,.94)'; rr(3, 3, 250, 74, 13); ctx.fill();
+    ctx.strokeStyle = '#e5bd6b'; ctx.lineWidth = 3; rr(3, 3, 250, 74, 13); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '800 17px Arial, sans-serif'; ctx.fillStyle = '#e8d7ac';
+    ctx.fillText('LAND FOR SALE', 128, 25);
+    ctx.font = '900 31px Arial, sans-serif'; ctx.fillStyle = '#63d69a';
+    ctx.fillText(fmt$(p.price), 128, 55);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false });
+    const sprite = new THREE.Sprite(material);
+    const width = Math.max(26, Math.min(42, 24 + Math.sqrt(p.ha) * 6));
+    sprite.scale.set(width, width * .31, 1);
+    sprite.position.set(p.cx - xm, 10, p.cz - zm);
+    sprite.renderOrder = RO_QUILT + .2;
+    sprite.visible = lastPriceVis;
+    return sprite;
+  }
+
   // ---- geometry builders (chunk-local frame, float32-safe at 1:1) ------
   function pushQuad(b, x0, z0, x1, z1, y, c) {
     b.pos.push(x0, y, z0, x0, y, z1, x1, y, z1, x0, y, z0, x1, y, z1, x1, y, z0);
@@ -246,7 +279,7 @@ export const FARM = (() => {
 
     const Q = { pos: [], col: [] };                       // the quilt (fields + stripes + hedges)
     const S = { pos: [], norm: [], uv: [], col: [] };     // the FOR SALE signposts
-    const signs = [];
+    const signs = [], priceLabelParcels = [];
     const owned = new Set((STATE.acres || []).map(a => a.id));
 
     // every lattice cell whose CENTRE lives in this chunk (seam-free: a
@@ -280,7 +313,8 @@ export const FARM = (() => {
         pushQuad(Q, lx0, lz0, lx0 + HW, lz1, Y_H, hc);
         pushQuad(Q, lx1 - HW, lz0, lx1, lz1, Y_H, hc);
         // a small FOR SALE signpost at the centre (street-level buy entry)
-        if (!own && p.ha >= .3) {
+        if (!own && p.ha >= .28 && priceLabelParcels.length < (MOB ? 6 : 12)) priceLabelParcels.push(p);
+        if (!own && p.ha >= .28) {
           let onRoad = false;
           try { onRoad = WORLD.nearRoad(p.cx, p.cz, 8); } catch (e) { }
           if (!onRoad) {
@@ -294,6 +328,10 @@ export const FARM = (() => {
     }
 
     const cg = new THREE.Group();
+    const localPriceSprites = priceLabelParcels.map(p => makePriceSprite(p, xm, zm));
+    localPriceSprites.forEach(sp => cg.add(sp));
+    cg.userData.priceSprites = localPriceSprites;
+    priceSprites.push(...localPriceSprites);
     if (Q.pos.length) {
       const mesh = toMesh(Q, true);
       mesh.position.set(xm, 0, zm);
@@ -319,6 +357,10 @@ export const FARM = (() => {
     const cg = chunks.get(key);
     if (cg) {
       cg.traverse(o => { if (o.geometry) { try { o.geometry.dispose(); } catch (e) { } } });
+      for (const sp of (cg.userData.priceSprites || [])) {
+        const i = priceSprites.indexOf(sp); if (i >= 0) priceSprites.splice(i, 1);
+        try { if (sp.material.map) sp.material.map.dispose(); sp.material.dispose(); } catch (e) { }
+      }
       cg.children.forEach(ch => {
         const i = signMeshes.indexOf(ch);
         if (i >= 0) signMeshes.splice(i, 1);
@@ -329,7 +371,7 @@ export const FARM = (() => {
   }
   function reset() {
     for (const key of [...chunks.keys()]) dispose(key);
-    queue = []; signMeshes = []; lastSignVis = null;
+    queue = []; signMeshes = []; priceSprites = []; lastSignVis = null; lastPriceVis = false;
   }
   function rebuildAt(x, z) {         // a purchase re-draws its chunk (gold border, no sign)
     const key = Math.floor(x / CH) + ',' + Math.floor(z / CH);
@@ -522,6 +564,8 @@ export const FARM = (() => {
     if (!r) { if (chunks.size) reset(); return; }
     if (r !== root) { reset(); root = r; }
     accrue(dt);
+    const priceVis = camDist >= SHOP_DIST && camDist <= PRICE_DIST;
+    if (priceVis !== lastPriceVis) { lastPriceVis = priceVis; for (const sp of priceSprites) sp.visible = priceVis; }
     const now = performance.now();
     const fx = camCtl.follow ? px : camCtl.tx, fz = camCtl.follow ? pz : camCtl.tz;
     const R = Math.min(BASE_R + Math.max(0, camDist - 260) * 1.15, MAX_R);

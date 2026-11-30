@@ -10,6 +10,7 @@ import { _mulberry, hashStr, worldAnchorOf, cityDNA } from '../util.js';
 import { STATE } from '../state.js';
 import { LANDGEO, WORLD_EDGES } from '../core.js';
 import { OSM } from '../world/osm.js';
+import { suburbRoads, coreR, outlineR } from '../suburbs.js';
 
 // ---- late binding (boot binds after every module evaluates) --------
 export let CITY;
@@ -1975,6 +1976,91 @@ export const WORLD = (() => {
     let roads = (data.roads || []).map(r => ({ ...r, pts: shift(r.pts) }));
     let buildings = (data.buildings || []).map(b => ({ ...b, poly: shift(b.poly) }));
     let greens = (data.greens || []).map(g => ({ ...g, poly: shift(g.poly) }));
+
+    // v2.107 OUTER NEIGHBORHOODS: the distant-city mesh used to stop at
+    // the imported downtown square, leaving a small island of buildings
+    // surrounded by empty grass. Extend the skyline with the same
+    // region-specific suburb road pattern used by the walk-in city, then
+    // add low-rise homes along its streets. The radial remap tucks this
+    // fabric just outside the scaled OSM footprint and keeps it inside
+    // the inter-city junction-tail budget.
+    try {
+      const innerR = 1000 * spread + 40;
+      const outerR = Math.min(10100, innerR + 2400);
+      if (outerR - innerR > 420) {
+        const rawInner = a => coreR(meta, a) + 28;
+        const rawOuter = a => outlineR(meta, a, 560);
+        const sourceRoads = suburbRoads(meta, ax, az, 560, rawInner);
+        const mapSuburbPoint = p => {
+          const dx = p[0] - ax, dz = p[1] - az;
+          const rawR = Math.hypot(dx, dz) || 1;
+          const angle = Math.atan2(dz, dx);
+          const lo = rawInner(angle), hi = Math.max(lo + 1, rawOuter(angle));
+          const t = Math.max(0, Math.min(1, (rawR - lo) / (hi - lo)));
+          const r = innerR + t * (outerR - innerR);
+          return [ax + dx / rawR * r, az + dz / rawR * r];
+        };
+        const outerRoads = sourceRoads.map(r => ({
+          ...r, pts: r.pts.map(mapSuburbPoint), skySuburb: true,
+        })).filter(r => r.pts.length >= 2);
+        roads.push(...outerRoads);
+
+        const homeGrid = new Map(), CELL = 42;
+        const homeNear = (x, z) => {
+          const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
+          for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) {
+            const a = homeGrid.get((gx + ix) + ',' + (gz + iz));
+            if (!a) continue;
+            for (const h of a) if (Math.hypot(h[0] - x, h[1] - z) < 27) return true;
+          }
+          return false;
+        };
+        let homeCount = 0;
+        const maxHomes = isMob ? 340 : 920;
+        for (let ri = 0; ri < outerRoads.length && homeCount < maxHomes; ri++) {
+          const rd = outerRoads[ri], rndHome = _mulberry(hashStr('skyhomes|' + c.key + '|' + ri));
+          let travelled = 0, next = 16 + rndHome() * 30;
+          for (let si = 0; si < rd.pts.length - 1 && homeCount < maxHomes; si++) {
+            const A = rd.pts[si], B = rd.pts[si + 1];
+            const dx = B[0] - A[0], dz = B[1] - A[1], len = Math.hypot(dx, dz) || 1;
+            const ux = dx / len, uz = dz / len, px = -uz, pz = ux;
+            while (next < travelled + len && homeCount < maxHomes) {
+              const d = next - travelled;
+              next += 44 + rndHome() * 38;
+              for (const side of [1, -1]) {
+                if (homeCount >= maxHomes || rndHome() < .28) continue;
+                const w = 10 + rndHome() * 6, dep = 8 + rndHome() * 5;
+                const off = (rd.w || 9) / 2 + 5 + dep / 2;
+                const hx = A[0] + ux * d + px * off * side;
+                const hz = A[1] + uz * d + pz * off * side;
+                const rr = Math.hypot(hx - ax, hz - az);
+                if (rr < innerR + 28 || rr > outerR - 18 || homeNear(hx, hz)) continue;
+                if (LANDGEO.ready && LANDGEO.isWaterWorld(hx, hz)) continue;
+                const hw = w / 2, hd = dep / 2;
+                const poly = [
+                  [hx - ux * hw - px * hd, hz - uz * hw - pz * hd],
+                  [hx + ux * hw - px * hd, hz + uz * hw - pz * hd],
+                  [hx + ux * hw + px * hd, hz + uz * hw + pz * hd],
+                  [hx - ux * hw + px * hd, hz - uz * hw + pz * hd],
+                ];
+                if (LANDGEO.ready && poly.some(q => LANDGEO.isWaterWorld(q[0], q[1]))) continue;
+                const k = Math.floor(hx / CELL) + ',' + Math.floor(hz / CELL);
+                if (!homeGrid.has(k)) homeGrid.set(k, []);
+                homeGrid.get(k).push([hx, hz]);
+                const hv = 3.8 + rndHome() * 5.5;
+                buildings.push({
+                  poly, h: hv, area: w * dep,
+                  bkey: 'skyhome-' + c.key + '-' + ri + '-' + homeCount,
+                  t: { skySuburb: true },
+                });
+                homeCount++;
+              }
+            }
+            travelled += len;
+          }
+        }
+      }
+    } catch (e) { console.warn('[sky-suburbs]', c.key, e); }
     // ---- v2.20 DRY LAND, skyline edition: the same rule as the full
     // city build — nothing in the water, streets pull back from the
     // shoreline (compact variant: 24 m densification, ~60 m decimation)
@@ -2160,8 +2246,15 @@ export const WORLD = (() => {
       const poly = b.poly, n = poly.length;
       if (n < 3) continue;
       const hv = hashStr(c.key + '|' + (b.bkey !== undefined ? b.bkey : 'b' + bi2));
-      const wall = jit(col(BASES[hv % BASES.length]), .9 + Math.floor(hv / 7) % 100 / 1000 * .18);
-      const roof = jit(cRoof, .9 + hv % 100 / 1000 * .2);
+      const suburbHome = !!(b.t && b.t.skySuburb);
+      const homeWalls = [0xc8b69a, 0xd3c7b3, 0xb0b4a7, 0xc28f76, 0xaebac0];
+      const homeRoofs = [0x4b4945, 0x655247, 0x596269, 0x776052];
+      const wall = suburbHome
+        ? jit(col(homeWalls[hv % homeWalls.length]), .92 + Math.floor(hv / 7) % 100 / 1000 * .16)
+        : jit(col(BASES[hv % BASES.length]), .9 + Math.floor(hv / 7) % 100 / 1000 * .18);
+      const roof = suburbHome
+        ? jit(col(homeRoofs[hv % homeRoofs.length]), .92 + hv % 100 / 1000 * .15)
+        : jit(cRoof, .9 + hv % 100 / 1000 * .2);
       let h = isFinite(b.h) ? b.h : 8 + hv % 100 / 100 * 26;
       h = Math.min(120, Math.max(4, h));
       h *= 4;   // v2.31: distance LOD — true-size walls are sub-pixel at multi-km

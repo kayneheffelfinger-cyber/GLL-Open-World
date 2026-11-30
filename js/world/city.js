@@ -2157,14 +2157,19 @@ export const CITY = (() => {
   function buildLots(city, seen, tierMult, dna) {
     const LW = 15, LD = 20;                       // same carrying size as a roadside plot
     const base = { 1: 6, 2: 10, 3: 14 }[city.tier || 2];
-    const MAXL = isMob ? Math.ceil(base / 2) : Math.min(16, Math.round(base * (.85 + .3 * dna.sub)));
+    const MAXL = isMob ? Math.max(10, Math.round((base + 4) * 1.25)) : Math.min(56, Math.round((base + 8) * 2.1));
     const axc = cityAnchor ? cityAnchor.x : 0, azc = cityAnchor ? cityAnchor.z : 0;
     const rnd = _mulberry(hashStr('L' + (city.key || city.name)));
     let nl = 0;
+    const outerRoads = city.roads.map((rd, i) => ({ rd, i }))
+      .filter(v => v.rd.sub && !v.rd.ped && !v.rd.country)
+      .sort((a, b) => hashStr('outer-lot-' + (city.key || city.name) + a.i) - hashStr('outer-lot-' + (city.key || city.name) + b.i));
+    const lotRoads = outerRoads.length ? outerRoads : city.roads.map((rd, i) => ({ rd, i })).filter(v => !v.rd.ped && !v.rd.country);
+    const innerLotR = Math.min(900, dna.subR1 * .36);
+    const outerLotR = Math.max(innerLotR + 260, dna.subR1 - 100);
     outerLots:
-    for (let rdx = 0; rdx < city.roads.length; rdx++) {
-      const rd = city.roads[rdx];
-      if (rd.ped || rd.country) continue;
+    for (const item of lotRoads) {
+      const rdx = item.i, rd = item.rd;
       // walk the polyline by cumulative arc length (roads are dense
       // polylines — per-segment sampling would never place anything)
       let dist = 0, next = 60 + rnd() * 40;
@@ -2182,7 +2187,8 @@ export const CITY = (() => {
             const off = rd.w / 2 + 4.6 + LW / 2; // set back off the walk
             const cx = ax + ux * d - uz * off * side;
             const cz = az + uz * d + ux * off * side;
-            if (Math.hypot(cx - axc, cz - azc) > 640) continue;
+            const lotR = Math.hypot(cx - axc, cz - azc);
+            if (lotR < innerLotR || lotR > outerLotR) continue;
             // the four corners + edge midpoints clear every road's asphalt
             let ok = true;
             const hw = LW / 2, hd = LD / 2;
